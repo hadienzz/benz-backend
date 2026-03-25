@@ -1,0 +1,592 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum MemberStatus {
+  active
+  inactive
+  suspended
+}
+
+enum VerificationType {
+  register
+  login
+  reset_password
+  phone_verify
+  email_verify
+}
+
+enum VerificationStatus {
+  pending
+  used
+  expired
+}
+
+enum NotificationType {
+  system
+  booking
+  points
+  tier
+  reward
+  offer
+  event
+}
+
+enum BookingStatus {
+  pending
+  confirmed
+  completed
+  cancelled
+  rescheduled
+  no_show
+}
+
+enum SlotStatus {
+  available
+  full
+  closed
+}
+
+enum PointSourceType {
+  voucher_scan
+  service_transaction
+  referral
+  redemption
+  manual_adjustment
+}
+
+enum VoucherStatus {
+  active
+  used
+  expired
+  disabled
+}
+
+enum RewardStatus {
+  active
+  inactive
+}
+
+enum RedemptionStatus {
+  pending
+  issued
+  used
+  expired
+  cancelled
+}
+
+enum OfferStatus {
+  active
+  inactive
+  expired
+}
+
+enum EventRegistrationStatus {
+  registered
+  attended
+  cancelled
+}
+
+enum ReferralUsageStatus {
+  pending
+  qualified
+  rewarded
+  rejected
+}
+
+model User {
+  id            String  @id @default(uuid()) @db.Uuid
+  email         String  @unique
+  phone         String  @unique
+  password_hash String
+  full_name     String?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  refresh_tokens         RefreshToken[]
+  verifications          Verification[]
+  member                 Member?
+  tier_histories         TierHistory[]
+  bookings               Booking[]
+  service_transactions   ServiceTransaction[]
+  point_balance          PointBalance?
+  point_transactions     PointTransaction[]
+  scanned_point_vouchers PointVoucher[]
+  reward_redemptions     RewardRedemption[]
+  event_registrations    EventRegistration[]
+  notifications          Notification[]
+  referral               Referral?
+  referral_usages        ReferralUsage[]
+
+  @@index([phone])
+  @@index([email])
+  @@map("users")
+}
+
+model RefreshToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  user_id    String    @db.Uuid
+  token      String    @unique
+  expires_at DateTime
+  revoked_at DateTime?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  user User @relation(fields: [user_id], references: [id])
+
+  @@index([user_id])
+  @@index([token])
+  @@map("refresh_tokens")
+}
+
+model Verification {
+  id         String             @id @default(uuid()) @db.Uuid
+  user_id    String             @db.Uuid
+  type       VerificationType
+  target     String
+  code       String
+  status     VerificationStatus @default(pending)
+  expires_at DateTime
+  used_at    DateTime?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  user User @relation(fields: [user_id], references: [id])
+
+  @@index([user_id])
+  @@index([code])
+  @@index([status])
+  @@map("verifications")
+}
+
+model Tier {
+  id             String @id @default(uuid()) @db.Uuid
+  title          String @unique
+  description    String?
+  minimum_points Int    @default(0)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  members            Member[]
+  previous_histories TierHistory[] @relation("PreviousTier")
+  new_histories      TierHistory[] @relation("NewTier")
+  offers             Offer[]
+  events             Event[]
+
+  @@map("tiers")
+}
+
+model Member {
+  id            String       @id @default(uuid()) @db.Uuid
+  user_id       String       @unique @db.Uuid
+  tier_id       String       @db.Uuid
+  membership_no String       @unique
+  card_qr_token String       @unique
+  status        MemberStatus @default(active)
+  joined_at     DateTime
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  user User @relation(fields: [user_id], references: [id])
+  tier Tier @relation(fields: [tier_id], references: [id])
+
+  @@index([user_id])
+  @@index([tier_id])
+  @@index([membership_no])
+  @@index([card_qr_token])
+  @@map("members")
+}
+
+model TierHistory {
+  id               String  @id @default(uuid()) @db.Uuid
+  user_id          String  @db.Uuid
+  previous_tier_id String? @db.Uuid
+  new_tier_id      String  @db.Uuid
+  upgraded_at      DateTime
+  notes            String?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  user          User  @relation(fields: [user_id], references: [id])
+  previous_tier Tier? @relation("PreviousTier", fields: [previous_tier_id], references: [id])
+  new_tier      Tier  @relation("NewTier", fields: [new_tier_id], references: [id])
+
+  @@index([user_id])
+  @@index([previous_tier_id])
+  @@index([new_tier_id])
+  @@map("tier_histories")
+}
+
+model DealerBranch {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  address   String
+  city      String
+  phone     String?
+  latitude  Decimal? @db.Decimal(10, 7)
+  longitude Decimal? @db.Decimal(10, 7)
+  is_active Boolean  @default(true)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  booking_slots        BookingSlot[]
+  bookings             Booking[]
+  service_transactions ServiceTransaction[]
+  offers               Offer[]
+  events               Event[]
+
+  @@map("dealer_branches")
+}
+
+model BookingSlot {
+  id           String     @id @default(uuid()) @db.Uuid
+  branch_id    String     @db.Uuid
+  slot_date    DateTime   @db.Date
+  start_time   DateTime   @db.Time(6)
+  end_time     DateTime   @db.Time(6)
+  quota        Int        @default(1)
+  booked_count Int        @default(0)
+  status       SlotStatus @default(available)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  branch          DealerBranch        @relation(fields: [branch_id], references: [id])
+  bookings        Booking[]
+  old_reschedules BookingReschedule[] @relation("OldSlot")
+  new_reschedules BookingReschedule[] @relation("NewSlot")
+
+  @@index([branch_id])
+  @@index([slot_date])
+  @@index([status])
+  @@map("booking_slots")
+}
+
+model Booking {
+  id           String        @id @default(uuid()) @db.Uuid
+  user_id      String        @db.Uuid
+  branch_id    String        @db.Uuid
+  slot_id      String        @db.Uuid
+  booking_code String        @unique
+  status       BookingStatus @default(pending)
+
+  vehicle_model String?
+  plate_number  String?
+  notes         String?
+
+  confirmed_at DateTime?
+  cancelled_at DateTime?
+  completed_at DateTime?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  user                 User                 @relation(fields: [user_id], references: [id])
+  branch               DealerBranch         @relation(fields: [branch_id], references: [id])
+  slot                 BookingSlot          @relation(fields: [slot_id], references: [id])
+  booking_reschedules  BookingReschedule[]
+  service_transactions ServiceTransaction[]
+
+  @@index([user_id])
+  @@index([branch_id])
+  @@index([slot_id])
+  @@index([booking_code])
+  @@index([status])
+  @@map("bookings")
+}
+
+model BookingReschedule {
+  id          String @id @default(uuid()) @db.Uuid
+  booking_id  String @db.Uuid
+  old_slot_id String @db.Uuid
+  new_slot_id String @db.Uuid
+  reason      String?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  booking  Booking     @relation(fields: [booking_id], references: [id])
+  old_slot BookingSlot @relation("OldSlot", fields: [old_slot_id], references: [id])
+  new_slot BookingSlot @relation("NewSlot", fields: [new_slot_id], references: [id])
+
+  @@index([booking_id])
+  @@index([old_slot_id])
+  @@index([new_slot_id])
+  @@map("booking_reschedules")
+}
+
+model ServiceTransaction {
+  id               String  @id @default(uuid()) @db.Uuid
+  user_id          String  @db.Uuid
+  branch_id        String  @db.Uuid
+  booking_id       String? @db.Uuid
+  transaction_code String  @unique
+
+  service_amount Decimal @default(0) @db.Decimal(12, 2)
+  part_amount    Decimal @default(0) @db.Decimal(12, 2)
+  total_amount   Decimal @db.Decimal(12, 2)
+
+  points_awarded Int
+  transacted_at  DateTime
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  user    User         @relation(fields: [user_id], references: [id])
+  branch  DealerBranch @relation(fields: [branch_id], references: [id])
+  booking Booking?     @relation(fields: [booking_id], references: [id])
+
+  @@index([user_id])
+  @@index([branch_id])
+  @@index([booking_id])
+  @@index([transaction_code])
+  @@index([transacted_at])
+  @@map("service_transactions")
+}
+
+model PointBalance {
+  user_id         String   @id @db.Uuid
+  balance         Int      @default(0)
+  lifetime_earned Int      @default(0)
+  lifetime_spent  Int      @default(0)
+  updated_at      DateTime @updatedAt
+
+  user User @relation(fields: [user_id], references: [id])
+
+  @@index([user_id])
+  @@map("point_balances")
+}
+
+model PointTransaction {
+  id            String          @id @default(uuid()) @db.Uuid
+  user_id       String          @db.Uuid
+  source_type   PointSourceType
+  source_ref_id String?         @db.Uuid
+  amount        Int
+  description   String?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  user User @relation(fields: [user_id], references: [id])
+
+  @@index([user_id])
+  @@index([source_type])
+  @@index([source_ref_id])
+  @@index([created_at])
+  @@map("point_transactions")
+}
+
+model PointVoucher {
+  id                 String        @id @default(uuid()) @db.Uuid
+  title              String
+  code               String        @unique
+  points_amount      Int
+  status             VoucherStatus @default(active)
+  starts_at          DateTime?
+  expires_at         DateTime?
+  scanned_by_user_id String?       @db.Uuid
+  scanned_at         DateTime?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  scanned_by_user User? @relation(fields: [scanned_by_user_id], references: [id])
+
+  @@index([code])
+  @@index([status])
+  @@index([scanned_by_user_id])
+  @@map("point_vouchers")
+}
+
+model Reward {
+  id          String       @id @default(uuid()) @db.Uuid
+  title       String
+  description String?
+  points_cost Int
+  stock       Int?
+  status      RewardStatus @default(active)
+  start_at    DateTime
+  end_at      DateTime?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  reward_redemptions RewardRedemption[]
+
+  @@map("rewards")
+}
+
+model RewardRedemption {
+  id              String           @id @default(uuid()) @db.Uuid
+  user_id         String           @db.Uuid
+  reward_id       String           @db.Uuid
+  redemption_code String           @unique
+  points_spent    Int
+  status          RedemptionStatus @default(pending)
+  issued_at       DateTime?
+  used_at         DateTime?
+  expires_at      DateTime?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  user   User   @relation(fields: [user_id], references: [id])
+  reward Reward @relation(fields: [reward_id], references: [id])
+
+  @@index([user_id])
+  @@index([reward_id])
+  @@index([redemption_code])
+  @@index([status])
+  @@map("reward_redemptions")
+}
+
+model Offer {
+  id          String      @id @default(uuid()) @db.Uuid
+  title       String
+  description String?
+  terms       String?
+  min_tier_id String?     @db.Uuid
+  branch_id   String?     @db.Uuid
+  start_at    DateTime
+  end_at      DateTime?
+  status      OfferStatus @default(active)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  min_tier Tier?         @relation(fields: [min_tier_id], references: [id])
+  branch   DealerBranch? @relation(fields: [branch_id], references: [id])
+
+  @@index([min_tier_id])
+  @@index([branch_id])
+  @@index([status])
+  @@map("offers")
+}
+
+model Event {
+  id          String  @id @default(uuid()) @db.Uuid
+  title       String
+  description String?
+  branch_id   String? @db.Uuid
+  min_tier_id String? @db.Uuid
+  start_at    DateTime
+  end_at      DateTime
+  quota       Int?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  branch              DealerBranch?       @relation(fields: [branch_id], references: [id])
+  min_tier            Tier?               @relation(fields: [min_tier_id], references: [id])
+  event_registrations EventRegistration[]
+
+  @@index([branch_id])
+  @@index([min_tier_id])
+  @@index([start_at])
+  @@map("events")
+}
+
+model EventRegistration {
+  id            String                  @id @default(uuid()) @db.Uuid
+  event_id      String                  @db.Uuid
+  user_id       String                  @db.Uuid
+  status        EventRegistrationStatus @default(registered)
+  registered_at DateTime
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  event Event @relation(fields: [event_id], references: [id])
+  user  User  @relation(fields: [user_id], references: [id])
+
+  @@unique([event_id, user_id])
+  @@index([event_id])
+  @@index([user_id])
+  @@map("event_registrations")
+}
+
+model NotificationCategory {
+  id   String @id @default(uuid()) @db.Uuid
+  name String @unique
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  notifications Notification[]
+
+  @@map("notification_categories")
+}
+
+model Notification {
+  id          String           @id @default(uuid()) @db.Uuid
+  user_id     String?          @db.Uuid
+  category_id String           @db.Uuid
+  type        NotificationType
+  title       String
+  description String
+  payload     Json?
+  is_read     Boolean          @default(false)
+  read_at     DateTime?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  user     User?                 @relation(fields: [user_id], references: [id])
+  category NotificationCategory  @relation(fields: [category_id], references: [id])
+
+  @@index([user_id])
+  @@index([category_id])
+  @@index([type])
+  @@index([is_read])
+  @@map("notifications")
+}
+
+model Referral {
+  id            String  @id @default(uuid()) @db.Uuid
+  user_id       String  @unique @db.Uuid
+  referral_code String  @unique
+  usage_count   Int     @default(0)
+  is_active     Boolean @default(true)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  user            User            @relation(fields: [user_id], references: [id])
+  referral_usages ReferralUsage[]
+
+  @@index([user_id])
+  @@index([referral_code])
+  @@map("referrals")
+}
+
+model ReferralUsage {
+  id              String              @id @default(uuid()) @db.Uuid
+  referral_id     String              @db.Uuid
+  used_by_user_id String              @db.Uuid
+  status          ReferralUsageStatus @default(pending)
+  qualified_at    DateTime?
+  rewarded_at     DateTime?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  referral     Referral @relation(fields: [referral_id], references: [id])
+  used_by_user User     @relation(fields: [used_by_user_id], references: [id])
+
+  @@unique([referral_id, used_by_user_id])
+  @@index([referral_id])
+  @@index([used_by_user_id])
+  @@map("referral_usages")
+}
