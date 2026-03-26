@@ -1,5 +1,8 @@
 import express, { NextFunction, Request, Response } from "express";
 import cookieParser from "cookie-parser";
+import fs from "fs";
+import path from "path";
+import swaggerUi from "swagger-ui-express";
 
 import authRouter from "./features/auth/auth.route";
 import bookingRouter from "./features/booking/booking.route";
@@ -16,9 +19,34 @@ import { APIResponse } from "./utils/response.util";
 
 const app = express();
 
+const swaggerFilePath = path.resolve(
+  process.cwd(),
+  "src/docs/swagger-output.json",
+);
+
+const fallbackSwaggerDocument = {
+  openapi: "3.0.0",
+  info: {
+    title: "Benz Backend API",
+    version: "1.0.0",
+    description:
+      "Swagger spec has not been generated yet. Run `npm run swagger:generate`.",
+  },
+  paths: {},
+};
+
+const swaggerDocument = fs.existsSync(swaggerFilePath)
+  ? JSON.parse(fs.readFileSync(swaggerFilePath, "utf-8"))
+  : fallbackSwaggerDocument;
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
+
+app.get("/api-docs.json", (req: Request, res: Response) => {
+  res.status(200).json(swaggerDocument);
+});
+app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 
 app.use("/api/auth", authRouter);
 app.use("/api/branches", branchRouter);

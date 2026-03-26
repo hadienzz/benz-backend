@@ -13,7 +13,11 @@ import {
 const router = Router();
 
 // Mengambil daftar offer aktif yang tersedia untuk pengguna.
-router.get("/", validate(listActiveOffersQuerySchema, "query"), offerController.listActiveOffers);
+router.get(
+  "/",
+  validate(listActiveOffersQuerySchema, "query"),
+  offerController.listActiveOffers,
+);
 
 // Membuat offer baru (akses admin).
 router.post(
